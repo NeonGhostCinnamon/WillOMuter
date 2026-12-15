@@ -84,6 +84,7 @@ public sealed class MainWindow : Window
             resetSizeCondition = !minimized;
         }
 
+        Theme.SquareWindow = minimized;
         Theme.Push();
 
         if (minimized)
@@ -308,17 +309,6 @@ public sealed class MainWindow : Window
 
     // ---------------------------------------------------------------- minimized bar
 
-    /// <summary>A status pill in the heading font, for the minimized bar.</summary>
-    private void MiniPill(string label, Vector4 color)
-    {
-        using (plugin.TitleFont.Available ? plugin.TitleFont.Push() : null)
-        {
-            ImGui.SetWindowFontScale(0.6f);
-            Theme.Pill(label, color);
-            ImGui.SetWindowFontScale(1f);
-        }
-    }
-
     private void DrawMiniBar()
     {
         var style = ImGui.GetStyle();
@@ -327,6 +317,7 @@ public sealed class MainWindow : Window
         var end = Vector2.Zero;
         miniButtonHovered = false;
         // The bar sits on the same glass card as the full window.
+        Theme.CardRadius = 1.5f;
         Theme.Card("mini", () =>
         {
             var start = ImGui.GetCursorScreenPos();
@@ -348,7 +339,7 @@ public sealed class MainWindow : Window
             ImGui.SameLine(0, S(10));
             var pillY = start.Y + (d - (ImGui.GetTextLineHeight() + S(2))) / 2f;
             ImGui.SetCursorScreenPos(new Vector2(ImGui.GetCursorScreenPos().X, pillY));
-            MiniPill(label, on ? Theme.Pink : new Vector4(0.55f, 0.55f, 0.62f, 1f));
+            Theme.Pill(label, on ? Theme.Pink : new Vector4(0.55f, 0.55f, 0.62f, 1f));
             if (ImGui.IsItemHovered())
                 ImGui.SetTooltip($"{Plugin.LastCount} players nearby");
 
@@ -369,6 +360,7 @@ public sealed class MainWindow : Window
 
             end = ImGui.GetItemRectMax();
         });
+        Theme.CardRadius = 3f;
         miniSize = new Vector2(end.X - winPos.X, end.Y - winPos.Y) + style.WindowPadding + new Vector2(S(10), S(7));
 
         var gripHovered = ImGui.IsMouseHoveringRect(winPos + ImGui.GetWindowSize() - new Vector2(S(16), S(16)), winPos + ImGui.GetWindowSize());
