@@ -20,6 +20,7 @@ public sealed class MainWindow : Window
     private const string GitHubUrl = "https://github.com/NeonGhostCinnamon/WillOMuter";
 
     private readonly Plugin plugin;
+    private readonly NavHighlight navHighlight = new();
     private Configuration Config => plugin.Configuration;
 
     private static float S(float v) => v * ImGuiHelpers.GlobalScale;
@@ -224,15 +225,9 @@ public sealed class MainWindow : Window
         var on = key == mainTab;
         var dl = ImGui.GetWindowDrawList();
         var max = pos + new Vector2(w, h);
-        if (on)
-        {
-            dl.AddRectFilled(pos, max, ImGui.GetColorU32(Theme.Pink with { W = 0.18f }), Theme.R(2));
-            dl.AddRectFilled(pos, pos + new Vector2(S(2), h), ImGui.GetColorU32(Theme.Pink), Theme.R(1));
-        }
-        else if (hovered)
-        {
+        navHighlight.Row(dl, key, on, pos, w, h);
+        if (!on && hovered)
             dl.AddRectFilled(pos, max, ImGui.GetColorU32(Theme.GlassHover), Theme.R(2));
-        }
         // The label uses the pink heading font, like the day headings.
         using (plugin.TitleFont.Available ? plugin.TitleFont.Push() : null)
         {
