@@ -366,6 +366,15 @@ public sealed class MainWindow : Window
         });
         Theme.CardRadius = 3f;
         Theme.CardFillOverride = null;
+        // The pink resize corner, drawn inside the card's bottom-right corner.
+        var gripEnd = winPos + ImGui.GetWindowSize();
+        var gripInset = S(4);
+        var gripSize = S(9);
+        ImGui.GetWindowDrawList().AddTriangleFilled(
+            new Vector2(gripEnd.X - gripInset - gripSize, gripEnd.Y - gripInset),
+            new Vector2(gripEnd.X - gripInset, gripEnd.Y - gripInset),
+            new Vector2(gripEnd.X - gripInset, gripEnd.Y - gripInset - gripSize),
+            ImGui.GetColorU32(Theme.Pink));
         miniSize = new Vector2(end.X - winPos.X, end.Y - winPos.Y) + style.WindowPadding + new Vector2(S(10), S(7));
 
         var gripHovered = ImGui.IsMouseHoveringRect(winPos + ImGui.GetWindowSize() - new Vector2(S(16), S(16)), winPos + ImGui.GetWindowSize());
