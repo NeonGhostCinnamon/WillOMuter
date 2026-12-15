@@ -26,6 +26,7 @@ Will-o-Muter mutes the ambient sounds when a crowd gathers around you, and can s
 - **People**: a **MuteList** of people you never want to hear, and a **WhiteList** of people who are never muted. For each person you choose what to mute: their **emotes** (voices and sound effects like clapping), **footsteps** and **skills and actions**. Add someone by right-clicking them in chat, the party list, the target window, the social windows or the world, with "Mute target", or by name and server. You can also hide their emote messages in chat.
 - **Races and genders**: mute the emotes, footsteps and skills of everyone of a race and/or gender, optionally leaving out your party, friends and Free Company.
 - **Emotes**: pick emotes to mute for everyone (also when you use them, if you like).
+- **Minions**: mute the footsteps and action sounds of minions, with choices for your own, and for party, friends and Free Company members.
 - **Quick access**: one button turns everything off, plus "Mute target" and shortcuts to your lists.
 - **Server info bar**: "Muting crowd" at the top right of your screen (also usable in Umbra), with your own text and colour.
 - **Import / Export**: share your MuteList or WhiteList as "[Server] First Last" lines, or keep a copy as a file.

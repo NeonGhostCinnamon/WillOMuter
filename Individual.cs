@@ -5,6 +5,7 @@ using Dalamud.Game.ClientState.Objects.Enums;
 using Dalamud.Game.ClientState.Objects.SubKinds;
 using Dalamud.Game.Gui.ContextMenu;
 using Dalamud.Game.Text;
+using Dalamud.Game.ClientState.Objects.Types;
 using Dalamud.Game.Text.SeStringHandling.Payloads;
 using Dalamud.Hooking;
 using Dalamud.Plugin.Services;
@@ -53,7 +54,7 @@ public class MutedPerson
 
     public string Key => $"{Name}@{WorldId}";
 
-    /// <summary>"[Lich] Mocha Parfait".</summary>
+    /// <summary>"[Server] First Last".</summary>
     public string Display => $"[{WorldName}] {Name}";
 }
 
@@ -286,6 +287,9 @@ public sealed unsafe class Individual : IDisposable
     /// <summary>Settings changed (rules, switches): look again right away.</summary>
     public void Refresh() => lastScan = DateTime.MinValue;
 
+    /// <summary>The Companion sheet id of your own minion right now (0 when you have none out). Shown on the Minions tab.</summary>
+    public uint OwnMinionId { get; private set; }
+
     // ---------------------------------------------------------------- worlds, export and import
 
     private static List<(uint Id, string Name)>? worlds;
@@ -341,6 +345,7 @@ public sealed unsafe class Individual : IDisposable
     public void Update()
     {
         localPlayer = objects.LocalPlayer?.Address ?? 0;
+        OwnMinionId = OwnMinion();
         var on = config.AllEnabled && config.EmotesEnabled && config.MutedEmotes.Count > 0;
         if (on && (!emotesOn || !mutedEmotes.SetEquals(config.MutedEmotes)))
             mutedEmotes = new HashSet<uint>(config.MutedEmotes);
@@ -349,7 +354,8 @@ public sealed unsafe class Individual : IDisposable
         var listOn = config.AllEnabled && config.IndividualEnabled && config.MutedPeople.Count > 0;
         var rulesOn = config.AllEnabled && config.RaceRulesEnabled
                       && config.RaceRules.Any(r => r.Enabled && (r.MuteVoices || r.MuteFootsteps || r.MuteSkills || r.MuteCrafting));
-        if (!listOn && !rulesOn && !emoteSkips)
+        var minionsOn = config.AllEnabled && config.MinionsEnabled;
+        if (!listOn && !rulesOn && !emoteSkips && !minionsOn)
         {
             if (mutedObjects.Count > 0) mutedObjects = new HashSet<nint>();
             if (mutedFootsteps.Count > 0) mutedFootsteps = new HashSet<nint>();
@@ -368,6 +374,7 @@ public sealed unsafe class Individual : IDisposable
         lastScan = now;
 
         var local = objects.LocalPlayer;
+        var minionIds = config.MinionsAll ? null : new HashSet<uint>(config.MutedMinions);
         var voices = new HashSet<nint>();
         var footsteps = new HashSet<nint>();
         var skills = new HashSet<nint>();
@@ -388,6 +395,19 @@ public sealed unsafe class Individual : IDisposable
             // Emotes tab: party, friends and FC members keep their emotes (you go by "Also when I use them").
             if (emoteSkips && !isMe && Skipped(pc, local, config.EmotesSkipParty, config.EmotesSkipFriends, config.EmotesSkipFreeCompany))
                 AddWithParts(exempt, c);
+
+            // Minions (the Minions tab): a player's companion, skipped for the people the Minions rules keep playing.
+            if (minionsOn && c->CompanionData.CompanionObject != null
+                && (minionIds == null || minionIds.Contains(MinionKey(c)))
+                && (isMe ? config.MinionMuteOwn : !Skipped(pc, local, config.MinionSkipParty, config.MinionSkipFriends, config.MinionSkipFreeCompany)))
+            {
+                var minion = (GameObject*)c->CompanionData.CompanionObject;
+                // A muted minion is fully silent: its footsteps and its skill and action sounds.
+                footsteps.Add((nint)minion);
+                skills.Add((nint)minion);
+                if (minion->DrawObject != null)
+                    skillDraw.Add((nint)minion->DrawObject);
+            }
 
             if (!listOn && !rulesOn)
                 continue;
@@ -723,6 +743,7 @@ public sealed unsafe class Individual : IDisposable
         return best;
     }
 
+
     private void OnMenuOpened(IMenuOpenedArgs args)
     {
         // Right-click on a player anywhere: in the world, the target window, the party list, chat, and the social
@@ -730,6 +751,14 @@ public sealed unsafe class Individual : IDisposable
         // name and home server from whichever is there.
         if (args.MenuType != ContextMenuType.Default || args.Target is not MenuTargetDefault t)
             return;
+
+        // A minion's menu (Dismiss, Emote, Mark…) doesn't always name the minion as its target, so it's also
+        // taken from the target that's selected when the menu opens.
+        if (MinionTarget(t) is { } companion)
+        {
+            AddMinionMenu(args, companion);
+            return;
+        }
 
         string? name = null;
         uint worldId = 0;
@@ -742,7 +771,7 @@ public sealed unsafe class Individual : IDisposable
             }
             else if (t.TargetObject != null)
             {
-                return; // an NPC, a minion or anything else that isn't a player
+                return; // an NPC or anything else that isn't a player or a minion
             }
 
             if (string.IsNullOrEmpty(name))
@@ -777,6 +806,126 @@ public sealed unsafe class Individual : IDisposable
         }
     }
 
+    /// <summary>The minion a right-click menu is for, or null when it's not a minion.</summary>
+    private static IGameObject? MinionTarget(MenuTargetDefault t)
+    {
+        if (t.TargetObject is { ObjectKind: Dalamud.Game.ClientState.Objects.Enums.ObjectKind.Companion } named)
+            return named;
+        var target = Plugin.Targets.Target;
+        if (t.TargetObject == null && target is { ObjectKind: Dalamud.Game.ClientState.Objects.Enums.ObjectKind.Companion }
+            && (string.IsNullOrEmpty(t.TargetName) || target.Name.TextValue == t.TargetName))
+            return target;
+        return null;
+    }
+
+    /// <summary>
+    /// Right-click on a minion: add it to the minions picked on the Minions tab, or take it off again. Adding one
+    /// also turns minion muting on and, when every minion is muted, switches to muting only the picked ones.
+    /// </summary>
+    /// <summary>The minion you have targeted, or null when the target isn't a minion.</summary>
+    public static IGameObject? TargetedMinion()
+        => Plugin.Targets.Target is { ObjectKind: Dalamud.Game.ClientState.Objects.Enums.ObjectKind.Companion } t ? t : null;
+
+    /// <summary>Whether this minion is one of the picked ones on the Minions tab.</summary>
+    public bool IsMinionPicked(IGameObject minion) => config.MutedMinions.Contains(MinionId(minion));
+
+    /// <summary>Picks this minion for muting, or takes it off again. Used by the Mute target button.</summary>
+    public void ToggleMinion(IGameObject minion)
+    {
+        var id = MinionId(minion);
+        if (id == 0)
+            return;
+        if (config.MutedMinions.Contains(id))
+        {
+            config.MutedMinions.Remove(id);
+        }
+        else
+        {
+            config.MutedMinions.Add(id);
+            config.MinionsEnabled = true;
+            config.MinionsAll = false;
+        }
+        save();
+        Refresh();
+    }
+
+    private void AddMinionMenu(IMenuOpenedArgs args, IGameObject minion)
+    {
+        var id = MinionId(minion);
+        if (id == 0)
+            return;
+
+        var picked = config.MutedMinions.Contains(id);
+        args.AddMenuItem(new MenuItem
+        {
+            Name = picked ? "Remove this minion from Will-o-Muter" : "Mute this minion in Will-o-Muter",
+            PrefixChar = 'O',
+            PrefixColor = PinkColor(),
+            OnClicked = _ =>
+            {
+                if (picked)
+                {
+                    config.MutedMinions.Remove(id);
+                }
+                else
+                {
+                    config.MutedMinions.Add(id);
+                    config.MinionsEnabled = true;
+                    config.MinionsAll = false;
+                }
+                save();
+                Refresh();
+            },
+        });
+    }
+
+    /// <summary>
+    /// The Companion sheet id of a minion. The minion doesn't carry it itself, so it's read from its owner's
+    /// companion data (0 when the owner isn't loaded).
+    /// </summary>
+    private unsafe uint MinionId(IGameObject minion)
+    {
+        var owner = objects.FirstOrDefault(o => o.EntityId == minion.OwnerId);
+        var fromOwner = owner != null && owner.Address != IntPtr.Zero ? CompanionIdOf(owner) : 0u;
+        return fromOwner != 0 ? fromOwner : CompanionIdOf(minion);
+    }
+
+    /// <summary>
+    /// The minion's id for the Minions tab: the companion id on the owner, or the minion object's own data id when
+    /// that id reads as 0 (it does for some players and their minions).
+    /// </summary>
+    private static unsafe uint MinionKey(Character* c)
+    {
+        var id = c->CompanionData.CompanionId;
+        if (id != 0)
+            return id;
+        var minion = (GameObject*)c->CompanionData.CompanionObject;
+        return minion == null ? 0u : minion->BaseId;
+    }
+
+    /// <summary>The minion's id (0 when there is none): a minion object's own data id, or the owner's companion id.</summary>
+    private static unsafe uint CompanionIdOf(IGameObject obj)
+    {
+        if (obj.Address == IntPtr.Zero)
+            return 0u;
+        if (obj.ObjectKind == Dalamud.Game.ClientState.Objects.Enums.ObjectKind.Companion)
+            return obj.BaseId;
+        return MinionKey((Character*)obj.Address);
+    }
+
+    /// <summary>Your own minion's Companion sheet id: from your character, or from the minion object you own.</summary>
+    private uint OwnMinion()
+    {
+        var me = objects.LocalPlayer;
+        if (me == null || me.Address == IntPtr.Zero)
+            return 0;
+        var id = CompanionIdOf(me);
+        if (id != 0)
+            return id;
+        var minion = objects.FirstOrDefault(o => o.ObjectKind == Dalamud.Game.ClientState.Objects.Enums.ObjectKind.Companion && o.OwnerId == me.EntityId);
+        return minion == null ? 0u : CompanionIdOf(minion);
+    }
+
     /// <summary>
     /// The right-click entries for a player ("MuteList in Muter", "WhiteList in Muter", or their "Remove from"
     /// versions), shared by the game's menus and Chat 2's.
@@ -787,9 +936,9 @@ public sealed unsafe class Individual : IDisposable
         var white = FindWhite(name, worldId);
         return new List<(string, Action)>
         {
-            (muted == null ? "MuteList in Muter" : "Remove from MuteList in Muter",
+            (muted == null ? "Add to Mutelist" : "Remove from Mutelist",
                 () => { if (muted == null) Add(name, worldId, worldName); else Remove(muted); }),
-            (white == null ? "WhiteList in Muter" : "Remove from WhiteList in Muter",
+            (white == null ? "Add to Whitelist" : "Remove from Whitelist",
                 () => { if (white == null) AddWhite(name, worldId, worldName); else RemoveWhite(white); }),
         };
     }

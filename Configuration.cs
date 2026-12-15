@@ -98,6 +98,29 @@ public class Configuration : IPluginConfiguration
     /// <summary>Free Company members (before version 4 they came with <see cref="RaceSkipFriends"/>).</summary>
     public bool RaceSkipFreeCompany { get; set; }
 
+    // ---- minions: the companions that follow players around
+
+    /// <summary>Mute the sounds of minions (off by default).</summary>
+    public bool MinionsEnabled { get; set; } = false;
+
+    /// <summary>True: every minion is muted. False: only the minions in <see cref="MutedMinions"/>.</summary>
+    public bool MinionsAll { get; set; } = true;
+
+    /// <summary>Minions picked for muting when <see cref="MinionsAll"/> is off (Companion sheet row ids).</summary>
+    public HashSet<uint> MutedMinions { get; set; } = new();
+
+    /// <summary>Also mute your own minion.</summary>
+    public bool MinionMuteOwn { get; set; }
+
+    /// <summary>Keep the minions of party and alliance members playing.</summary>
+    public bool MinionSkipParty { get; set; }
+
+    /// <summary>Keep the minions of friends playing.</summary>
+    public bool MinionSkipFriends { get; set; }
+
+    /// <summary>Keep the minions of Free Company members playing.</summary>
+    public bool MinionSkipFreeCompany { get; set; }
+
     // Persisted so a crash while muted doesn't leave your ambient volume at 0.
     public bool IsMuted { get; set; } = false;
     public uint SavedVolume { get; set; } = 100;

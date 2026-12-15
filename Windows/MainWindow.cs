@@ -26,7 +26,7 @@ public sealed class MainWindow : Window
 
     private static readonly WindowSizeConstraints NormalConstraints = new()
     {
-        MinimumSize = new Vector2(320, 300),
+        MinimumSize = new Vector2(440, 300),
         MaximumSize = new Vector2(float.MaxValue, float.MaxValue),
     };
 
@@ -41,10 +41,10 @@ public sealed class MainWindow : Window
     private Vector2 miniSize = new(260, 34);
 
     public MainWindow(Plugin plugin)
-        : base($"Will-o-Muter##{Plugin.Id}Main", ImGuiWindowFlags.NoTitleBar | ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.NoMove)
+        : base($"Will-o-Muter##{Plugin.Id}Main", ImGuiWindowFlags.NoTitleBar | ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse)
     {
         this.plugin = plugin;
-        Size = new Vector2(440, 640);
+        Size = new Vector2(540, 640);
         SizeCondition = ImGuiCond.FirstUseEver;
         SizeConstraints = NormalConstraints;
         RespectCloseHotkey = false;
@@ -138,85 +138,106 @@ public sealed class MainWindow : Window
 
         DrawHeader();
         Theme.AccentBar();
-        ImGuiHelpers.ScaledDummy(4f);
+        ImGuiHelpers.ScaledDummy(2f);
 
-        DrawQuickAccess();
-        using (var bar = ImRaii.TabBar("##tabs"))
-        {
-            if (bar.Success)
-            {
-                var peopleFlags = selectPeopleTab ? ImGuiTabItemFlags.SetSelected : ImGuiTabItemFlags.None;
-                selectPeopleTab = false;
-                using (var tab = ImRaii.TabItem("Crowd"))
-                {
-                    if (tab.Success)
-                    {
-                        currentTab = "Crowd";
-                        ImGuiHelpers.ScaledDummy(2f);
-                        OffNote();
-                        DrawAmbientCard();
-                        DrawRacesCard();
-                    }
-                }
-                using (var tab = ImRaii.TabItem("People", peopleFlags))
-                {
-                    if (tab.Success)
-                    {
-                        currentTab = "People";
-                        ImGuiHelpers.ScaledDummy(2f);
-                        OffNote();
-                        DrawPeopleCard();
-                    }
-                }
-                using (var tab = ImRaii.TabItem("Emotes"))
-                {
-                    if (tab.Success)
-                    {
-                        currentTab = "Emotes";
-                        ImGuiHelpers.ScaledDummy(2f);
-                        OffNote();
-                        DrawEmotesCard();
-                    }
-                }
-                using (var tab = ImRaii.TabItem("Settings"))
-                {
-                    if (tab.Success)
-                    {
-                        currentTab = "Settings";
-                        ImGuiHelpers.ScaledDummy(2f);
-                        DrawServerBarCard();
-                        DrawImportExportCard();
-                    }
-                }
-            }
-        }
+        var footerH = ImGui.GetFrameHeight() + S(14);
+        DrawTabs(Math.Max(S(200), ImGui.GetContentRegionAvail().Y - footerH));
         DrawFooter();
         fileDialog.Draw();
-        FitToContent();
     }
 
-    private string? currentTab;
-    private string? lastTab;
+    // ---------------------------------------------------------------- nav rail and pages
 
-    /// <summary>
-    /// After a card was collapsed or expanded, and whenever another tab opens: make the window exactly as tall as
-    /// its content (within the minimum size and 95% of the screen).
-    /// </summary>
-    private void FitToContent()
+    /// <summary>The page picked in the nav rail.</summary>
+    private string mainTab = "Crowd";
+
+    private static readonly (string Key, string Label)[] NavPages =
     {
-        var tabChanged = currentTab != lastTab;
-        var first = lastTab == null;   // the first frame keeps the size the window had when it was closed
-        lastTab = currentTab;
-        var toggled = Theme.CardToggled;
-        Theme.CardToggled = false;
-        if (!toggled && (!tabChanged || first))
+        ("Crowd", "Crowd"), ("People", "People"), ("Emotes", "Emotes"), ("Minions", "Minions"), ("List", "Lists"),
+    };
+
+    /// <summary>Left: the nav rail (pages and Settings). Right: the open page, with the quick access card on top.</summary>
+    private void DrawTabs(float height)
+    {
+        var navWidth = S(124);
+        using (ImRaii.PushColor(ImGuiCol.ChildBg, Theme.SidebarBg))
+        using (ImRaii.PushStyle(ImGuiStyleVar.WindowPadding, new Vector2(S(4), S(6))))
+        using (ImRaii.PushStyle(ImGuiStyleVar.ChildRounding, Theme.R(3)))
+        using (ImRaii.PushStyle(ImGuiStyleVar.ChildBorderSize, 0f))
+        using (ImRaii.PushStyle(ImGuiStyleVar.ItemSpacing, new Vector2(0, S(2))))
+        using (var nav = ImRaii.Child("##nav", new Vector2(navWidth, height), false,
+            ImGuiWindowFlags.AlwaysUseWindowPadding | ImGuiWindowFlags.NoScrollbar))
+        {
+            if (nav.Success)
+            {
+                foreach (var (key, label) in NavPages)
+                    if (NavRow(key, label))
+                        mainTab = key;
+
+                ImGuiHelpers.ScaledDummy(4f);
+                Theme.AccentBar();
+                ImGuiHelpers.ScaledDummy(2f);
+                if (NavRow("Settings", "Settings"))
+                    mainTab = "Settings";
+            }
+        }
+
+        ImGui.SameLine(0, S(8));
+        using var body = ImRaii.Child("##page", new Vector2(0, height), false);
+        if (!body.Success)
             return;
 
-        var style = ImGui.GetStyle();
-        var height = ImGui.GetCursorPosY() - style.ItemSpacing.Y + style.WindowPadding.Y;
-        var max = ImGui.GetMainViewport().WorkSize.Y * 0.95f;
-        var h = Math.Clamp(height, S(300), Math.Max(S(300), max));
-        sizeOnce = new Vector2(ImGui.GetWindowSize().X, h) / ImGuiHelpers.GlobalScale;
+        DrawQuickAccess();
+        ImGuiHelpers.ScaledDummy(2f);
+        if (selectPeopleTab)
+        {
+            mainTab = "People";
+            selectPeopleTab = false;
+        }
+
+        OffNote();
+        switch (mainTab)
+        {
+            case "People": DrawPeopleCard(); break;
+            case "Emotes": DrawEmotesCard(); break;
+            case "Minions": DrawMinionsCard(); break;
+            case "List": DrawListTab(); break;
+            case "Settings":
+                DrawServerBarCard();
+                DrawImportExportCard();
+                break;
+            default:
+                DrawAmbientCard();
+                DrawRacesCard();
+                break;
+        }
+    }
+
+    /// <summary>One row of the nav rail: flat, with a pink bar and a soft pink wash on the open page.</summary>
+    private bool NavRow(string key, string label)
+    {
+        var h = MathF.Round(ImGui.GetFontSize() * 1.8f);
+        var w = ImGui.GetContentRegionAvail().X;
+        var pos = ImGui.GetCursorScreenPos();
+        var clicked = ImGui.InvisibleButton("##nav" + key, new Vector2(w, h));
+        var hovered = ImGui.IsItemHovered();
+        var on = key == mainTab;
+        var dl = ImGui.GetWindowDrawList();
+        var max = pos + new Vector2(w, h);
+        if (on)
+        {
+            dl.AddRectFilled(pos, max, ImGui.GetColorU32(Theme.Pink with { W = 0.18f }), Theme.R(2));
+            dl.AddRectFilled(pos, pos + new Vector2(S(2), h), ImGui.GetColorU32(Theme.Pink), Theme.R(1));
+        }
+        else if (hovered)
+        {
+            dl.AddRectFilled(pos, max, ImGui.GetColorU32(Theme.GlassHover), Theme.R(2));
+        }
+        dl.AddText(new Vector2(pos.X + S(10), pos.Y + (h - ImGui.GetFontSize()) / 2f),
+            ImGui.GetColorU32(on ? Theme.Text : Theme.Muted), label);
+        if (hovered)
+            ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+        return clicked;
     }
 
     // ---------------------------------------------------------------- header
@@ -372,32 +393,30 @@ public sealed class MainWindow : Window
 
             var pillW = Theme.StatusBadgeWidth(FontAwesomeIcon.VolumeUp, "Unmuted");
             var rowAvail = Theme.CardInnerRight - ImGui.GetCursorScreenPos().X;
-            var pillInline = (rowAvail - spacing * 3 - pillW) / 3f >= S(84);
-            var w = pillInline ? (rowAvail - spacing * 3 - pillW) / 3f : (rowAvail - spacing * 2) / 3f;
+            var pillInline = (rowAvail - spacing * 2 - pillW) / 2f >= S(84);
+            var w = pillInline ? (rowAvail - spacing * 2 - pillW) / 2f : (rowAvail - spacing) / 2f;
+            // The target is a player (goes on the MuteList) or one of your minions (picked on the Minions list).
             var target = Plugin.Targets.Target as Dalamud.Game.ClientState.Objects.SubKinds.IPlayerCharacter;
+            var minion = Individual.TargetedMinion();
             var onList = target != null ? ind.Find(target.Name.TextValue, target.HomeWorld.RowId) : null;
-            using (ImRaii.Disabled(target == null))
+            var minionPicked = minion != null && ind.IsMinionPicked(minion);
+            var muted = onList != null || minionPicked;
+            using (ImRaii.Disabled(target == null && minion == null))
             {
-                if (Theme.Button(onList != null ? "Unmute target" : "Mute target", new Vector2(w, 0)))
+                if (Theme.Button(muted ? "Unmute target" : "Mute target", new Vector2(w, 0)))
                 {
-                    if (onList != null) ind.Remove(onList);
+                    if (minion != null) ind.ToggleMinion(minion);
+                    else if (onList != null) ind.Remove(onList);
                     else ind.Add(target!.Name.TextValue, target.HomeWorld.RowId, target.HomeWorld.ValueNullable?.Name.ExtractText() ?? string.Empty);
                 }
             }
             if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
-                ImGui.SetTooltip(target == null ? "Target a player first." : onList != null ? $"Take {target.Name.TextValue} off the MuteList." : $"Add {target.Name.TextValue} to the MuteList.");
+                ImGui.SetTooltip(minion != null
+                    ? minionPicked ? $"Take {minion.Name.TextValue} off the minions being muted." : $"Mute {minion.Name.TextValue} (minion)."
+                    : target == null ? "Target a player or a minion first." : onList != null ? $"Take {target.Name.TextValue} off the MuteList." : $"Add {target.Name.TextValue} to the MuteList.");
             ImGui.SameLine();
-            if (OutlineButton($"MuteList ({Config.MutedPeople.Count})", w))
-            {
-                selectPeopleTab = true;
-                showWhiteList = false;
-            }
-            ImGui.SameLine();
-            if (OutlineButton($"WhiteList ({Config.WhiteList.Count})", w))
-            {
-                selectPeopleTab = true;
-                showWhiteList = true;
-            }
+            if (OutlineButton("Lists", w))
+                OpenList(listTab);
 
             // Whether the ambient sounds are muted right now (just shows it; the switch in the Crowd card turns it on and off).
             var (stateLabel, stateOn) = StatusText();
@@ -424,22 +443,7 @@ public sealed class MainWindow : Window
 
     /// <summary>Rounded button with a pink outline (not filled).</summary>
     private static bool OutlineButton(string label, float width)
-    {
-        var h = ImGui.GetFrameHeight();
-        var pos = ImGui.GetCursorScreenPos();
-        var clicked = ImGui.InvisibleButton("##" + label, new Vector2(width, h));
-        var hovered = ImGui.IsItemHovered();
-        var dl = ImGui.GetWindowDrawList();
-        var round = Theme.UseDalamud ? Theme.R(0) : h / 2f;
-        if (hovered)
-            dl.AddRectFilled(pos, pos + new Vector2(width, h), ImGui.GetColorU32(Theme.GlassHover), round);
-        dl.AddRect(pos, pos + new Vector2(width, h), ImGui.GetColorU32(Theme.Pink), round, ImDrawFlags.None, S(1.4f));
-        var ts = ImGui.CalcTextSize(label);
-        dl.AddText(pos + new Vector2((width - ts.X) / 2f, (h - ts.Y) / 2f), ImGui.GetColorU32(Theme.Text), label);
-        if (hovered)
-            ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
-        return clicked;
-    }
+        => Theme.Btn(label, new Vector2(width, 0));
 
     // ---------------------------------------------------------------- crowd tab: ambient sounds
 
@@ -1026,9 +1030,11 @@ public sealed class MainWindow : Window
     private string worldFilter = string.Empty;
     private string listSearch = string.Empty;
 
-    private void DrawPeopleCard()
+    private void DrawPeopleCard(bool listOnly = false)
     {
         var ind = plugin.Individual;
+        if (!listOnly)
+            showWhiteList = false; // the People tab adds to the MuteList by default; the Lists tab shows either list
         Theme.Card("people", () =>
         {
             var right = Theme.CardInnerRight;
@@ -1059,56 +1065,68 @@ public sealed class MainWindow : Window
             if (!cardOpen)
                 return;
 
-            // MuteList / WhiteList switch
-            if (Segment($"MuteList ({Config.MutedPeople.Count})", !showWhiteList)) showWhiteList = false;
-            ImGui.SameLine(0, 0);
-            if (Segment($"WhiteList ({Config.WhiteList.Count})", showWhiteList)) showWhiteList = true;
-
-            Theme.Wrapped(showWhiteList
+            Theme.Wrapped(listOnly && showWhiteList
                 ? "People who are never muted by the race and gender rules (your MuteList still applies to them)."
                 : "People whose sounds you never want to hear.", Theme.Muted);
 
-            // ---- add someone
-            Label("Add someone");
-            var target = Plugin.Targets.Target as Dalamud.Game.ClientState.Objects.SubKinds.IPlayerCharacter;
-            using (ImRaii.Disabled(target == null))
+            if (!listOnly)
             {
-                if (Theme.Button("Add my target"))
-                    AddPerson(target!.Name.TextValue, target.HomeWorld.RowId, target.HomeWorld.ValueNullable?.Name.ExtractText() ?? string.Empty);
-            }
-            if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
-                ImGui.SetTooltip(target == null ? "Target a player first." : target.Name.TextValue);
-            ImGui.SameLine();
-            ImGui.SetNextItemWidth(Math.Min(S(140), w * 0.32f));
-            ImGui.InputTextWithHint("##addname", "First Last", ref addName, 32);
-            ImGui.SameLine();
-            var list = Individual.Worlds();
-            ImGui.SetNextItemWidth(Math.Min(S(110), w * 0.25f));
-            using (var combo = ImRaii.Combo("##addworld", addWorld >= 0 && addWorld < list.Count ? list[addWorld].Name : "Server", ImGuiComboFlags.HeightLarge))
-            {
-                if (combo.Success)
+                // ---- add someone
+                Label("Add someone");
+                var target = Plugin.Targets.Target as Dalamud.Game.ClientState.Objects.SubKinds.IPlayerCharacter;
+                using (ImRaii.Disabled(target == null))
                 {
-                    ImGui.SetNextItemWidth(-1);
-                    ImGui.InputTextWithHint("##worldfilter", "Search...", ref worldFilter, 30);
-                    for (var i = 0; i < list.Count; i++)
+                    if (Theme.Button("Target to Mutelist"))
+                        AddPersonTo(target!, white: false);
+                    ImGui.SameLine();
+                    if (Theme.Button("Target to Whitelist"))
+                        AddPersonTo(target!, white: true);
+                }
+                if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+                    ImGui.SetTooltip(target == null ? "Target a player first." : $"Add {target.Name.TextValue} to the list you pick.");
+                ImGui.SameLine();
+                ImGui.SetNextItemWidth(Math.Min(S(140), w * 0.32f));
+                ImGui.InputTextWithHint("##addname", "First Last", ref addName, 32);
+                ImGui.SameLine();
+                var list = Individual.Worlds();
+                ImGui.SetNextItemWidth(Math.Min(S(110), w * 0.25f));
+                using (var combo = ImRaii.Combo("##addworld", addWorld >= 0 && addWorld < list.Count ? list[addWorld].Name : "Server", ImGuiComboFlags.HeightLarge))
+                {
+                    if (combo.Success)
                     {
-                        if (worldFilter.Length > 0 && !list[i].Name.Contains(worldFilter, StringComparison.OrdinalIgnoreCase))
-                            continue;
-                        if (ImGui.Selectable(list[i].Name, i == addWorld))
-                            addWorld = i;
+                        ImGui.SetNextItemWidth(-1);
+                        ImGui.InputTextWithHint("##worldfilter", "Search...", ref worldFilter, 30);
+                        for (var i = 0; i < list.Count; i++)
+                        {
+                            if (worldFilter.Length > 0 && !list[i].Name.Contains(worldFilter, StringComparison.OrdinalIgnoreCase))
+                                continue;
+                            if (ImGui.Selectable(list[i].Name, i == addWorld))
+                                addWorld = i;
+                        }
                     }
                 }
-            }
-            ImGui.SameLine();
-            using (ImRaii.Disabled(addName.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries).Length != 2 || addWorld < 0))
-            {
-                if (Theme.Button("Add"))
+                ImGui.SameLine();
+                using (ImRaii.Disabled(addName.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries).Length != 2 || addWorld < 0))
                 {
-                    AddPerson(addName.Trim(), list[addWorld].Id, list[addWorld].Name);
-                    addName = string.Empty;
+                    if (Theme.Button("Add"))
+                    {
+                        AddPerson(addName.Trim(), list[addWorld].Id, list[addWorld].Name, white: false);
+                        addName = string.Empty;
+                    }
                 }
+                Theme.Wrapped("Or right-click someone in chat, the party list, the target window, the social windows or the world: \"Add to Mutelist\" or \"Add to Whitelist\" (with the pink O). In Chat 2 it's under \"Integrations\".", Theme.Muted);
             }
-            Theme.Wrapped($"Or right-click someone in chat, the party list, the target window, the social windows or the world: \"{(showWhiteList ? "WhiteList" : "MuteList")} in Muter\" (with the pink O). In Chat 2 it's under \"Integrations\".", Theme.Muted);
+
+            // On the People tab the lists are on the Lists tab; the Lists tab shows the list itself.
+            if (!listOnly)
+            {
+                if (TextButton("Go to Mutelist in Lists"))
+                    OpenList("Mutelist");
+                ImGui.SameLine(0, S(14));
+                if (TextButton("Go to Whitelist in Lists"))
+                    OpenList("Whitelist");
+                return;
+            }
 
             // ---- the list
             var count = showWhiteList ? Config.WhiteList.Count : Config.MutedPeople.Count;
@@ -1218,13 +1236,16 @@ public sealed class MainWindow : Window
         });
     }
 
-    private void AddPerson(string name, uint worldId, string worldName)
+    private void AddPerson(string name, uint worldId, string worldName, bool white)
     {
-        if (showWhiteList) plugin.Individual.AddWhite(name, worldId, worldName);
+        if (white) plugin.Individual.AddWhite(name, worldId, worldName);
         else plugin.Individual.Add(name, worldId, worldName);
     }
 
-    /// <summary>"[Lich] Mocha Parfait", the server in grey.</summary>
+    private void AddPersonTo(Dalamud.Game.ClientState.Objects.SubKinds.IPlayerCharacter pc, bool white)
+        => AddPerson(pc.Name.TextValue, pc.HomeWorld.RowId, pc.HomeWorld.ValueNullable?.Name.ExtractText() ?? string.Empty, white);
+
+    /// <summary>"[Server] First Last", the server in grey.</summary>
     private static void PersonName(string world, string name, bool active)
     {
         ImGui.AlignTextToFramePadding();
@@ -1236,19 +1257,7 @@ public sealed class MainWindow : Window
     /// <summary>One half of the MuteList / WhiteList switch.</summary>
     private static bool Segment(string label, bool on)
     {
-        var h = ImGui.GetFrameHeight();
-        var w = ImGui.CalcTextSize(label).X + S(22);
-        var pos = ImGui.GetCursorScreenPos();
-        var clicked = ImGui.InvisibleButton("##seg" + label, new Vector2(w, h));
-        var hovered = ImGui.IsItemHovered();
-        var dl = ImGui.GetWindowDrawList();
-        dl.AddRectFilled(pos, pos + new Vector2(w, h), ImGui.GetColorU32(on ? Theme.Pink : hovered ? Theme.GlassHover : Theme.Field), Theme.R(10));
-        dl.AddRect(pos, pos + new Vector2(w, h), ImGui.GetColorU32(on ? Theme.Outline : Theme.Border), Theme.R(10));
-        var ts = ImGui.CalcTextSize(label);
-        dl.AddText(pos + new Vector2((w - ts.X) / 2f, (h - ts.Y) / 2f), ImGui.GetColorU32(on ? Theme.OnPink : Theme.Text), label);
-        if (hovered && !on)
-            ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
-        return clicked && !on;
+        return Theme.Btn(label, Vector2.Zero, filled: on, on: on);
     }
 
     // ---------------------------------------------------------------- emotes tab
@@ -1296,6 +1305,8 @@ public sealed class MainWindow : Window
             if (!open)
                 return;
             Theme.BrandText("Pick emotes to mute.", Theme.Muted, right);
+            if (TextButton("See the Emotelist"))
+                OpenList("Emotelist");
 
             var self = Config.EmotesMuteSelf;
             if (ImGui.Checkbox("Also when I use them", ref self))
@@ -1387,6 +1398,326 @@ public sealed class MainWindow : Window
                 }
             }
             Theme.Wrapped("Mutes the emote's voice and its sound effects (like clapping).", Theme.Muted);
+        });
+    }
+
+    // ---------------------------------------------------------------- minions tab
+
+    /// <summary>One checkbox line on a card; a change is saved and applied straight away.</summary>
+    private void CheckRow(string label, bool value, Action<bool> set)
+    {
+        if (!ImGui.Checkbox(label, ref value))
+            return;
+        set(value);
+        plugin.Save();
+        plugin.Individual.Refresh();
+    }
+
+    private static List<(uint Id, string Name)>? minionList;
+    private static Dictionary<string, uint[]> minionRows = new();
+    private string minionSearch = string.Empty;
+
+    /// <summary>The minion picker shows only the minions that are being blocked.</summary>
+    private bool minionsBlockingOnly;
+
+    /// <summary>
+    /// Every minion from the game's Companion sheet, one entry per name. A name can have several sheet rows,
+    /// so every row for it is kept in <see cref="minionRows"/> and all of them are muted together.
+    /// </summary>
+    private static List<(uint Id, string Name)> Minions()
+    {
+        if (minionList != null)
+            return minionList;
+        var rows = Plugin.Data.GetExcelSheet<Lumina.Excel.Sheets.Companion>()
+            .Select(m => (Id: m.RowId, Name: m.Singular.ExtractText()))
+            .Where(m => !string.IsNullOrWhiteSpace(m.Name))
+            .Select(m => (m.Id, Name: char.ToUpperInvariant(m.Name[0]) + m.Name[1..]))
+            .ToList();
+        minionRows = rows.GroupBy(m => m.Name).ToDictionary(g => g.Key, g => g.Select(m => m.Id).Distinct().ToArray());
+        minionList = rows.GroupBy(m => m.Name).Select(g => g.First()).OrderBy(m => m.Name).ToList();
+        return minionList;
+    }
+
+    /// <summary>The minions to pick from: a search box, select all / clear, and a scrolling list of checkboxes.</summary>
+    private void DrawMinionPicker()
+    {
+        var shown = Minions()
+            .Where(m => minionSearch.Length == 0 || m.Name.Contains(minionSearch, StringComparison.OrdinalIgnoreCase))
+            .Where(m => !minionsBlockingOnly || minionRows[m.Name].Any(Config.MutedMinions.Contains))
+            .ToList();
+
+        ImGui.SetNextItemWidth(Theme.CardInnerWidth);
+        ImGui.InputTextWithHint("##minionsearch", "Search minions", ref minionSearch, 64);
+        if (Theme.SmallButton("Select shown"))
+        {
+            foreach (var m in shown)
+                Config.MutedMinions.UnionWith(minionRows[m.Name]);
+            plugin.Save();
+            plugin.Individual.Refresh();
+        }
+        ImGui.SameLine();
+        if (Theme.SmallButton("Clear"))
+        {
+            Config.MutedMinions.Clear();
+            plugin.Save();
+            plugin.Individual.Refresh();
+        }
+        ImGui.SameLine();
+        ImGui.TextColored(Theme.Muted, $"{Config.MutedMinions.Count} picked");
+
+        using var list = ImRaii.Child("##minionlist", new Vector2(0, S(180)), true);
+        if (!list.Success)
+            return;
+        if (shown.Count == 0)
+            Theme.Wrapped("No minion matches your search.", Theme.Muted);
+        foreach (var m in shown)
+        {
+            var ids = minionRows[m.Name];
+            var on = ids.Any(Config.MutedMinions.Contains);
+            if (!ImGui.Checkbox(m.Name, ref on))
+                continue;
+            foreach (var id in ids)
+            {
+                if (on) Config.MutedMinions.Add(id);
+                else Config.MutedMinions.Remove(id);
+            }
+            plugin.Save();
+            plugin.Individual.Refresh();
+        }
+    }
+
+    /// <summary>A labelled part of a card that folds away: a chevron and the label; clicking either one folds it.</summary>
+    private void SubSection(string id, string title, Action body)
+    {
+        var closed = Config.CollapsedCards.Contains(id);
+        ImGuiHelpers.ScaledDummy(2f);
+        var start = ImGui.GetCursorScreenPos();
+        ImGui.AlignTextToFramePadding();
+        using (ImRaii.PushFont(UiBuilder.IconFont))
+            ImGui.TextColored(Theme.Muted, (closed ? FontAwesomeIcon.ChevronRight : FontAwesomeIcon.ChevronDown).ToIconString());
+        ImGui.SameLine(0, S(6));
+        ImGui.AlignTextToFramePadding();
+        ImGui.TextColored(Theme.AccentText, title);
+        var end = ImGui.GetItemRectMax();
+        var after = ImGui.GetCursorScreenPos();
+
+        ImGui.SetCursorScreenPos(start);
+        if (ImGui.InvisibleButton("##sub" + id, new Vector2(Math.Max(end.X - start.X, 1), Math.Max(end.Y - start.Y, ImGui.GetFrameHeight()))))
+        {
+            if (!Config.CollapsedCards.Remove(id))
+                Config.CollapsedCards.Add(id);
+            plugin.Save();
+            Theme.CardToggled = true;
+        }
+        if (ImGui.IsItemHovered())
+            ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+        ImGui.SetCursorScreenPos(after);
+
+        if (!closed)
+            body();
+    }
+
+    private void DrawMinionsCard()
+    {
+        Theme.Card("minions", () =>
+        {
+            var right = Theme.CardInnerRight;
+            var open = Theme.CardHeader(plugin.TitleFont, "Minions", Config.CollapsedCards, plugin.Save);
+            var after = ImGui.GetCursorScreenPos();
+            var sw = ImGui.GetFrameHeight() * 0.8f * 1.9f;
+            ImGui.SetCursorScreenPos(new Vector2(Theme.CardTitleRight - sw, Theme.CardTitleTop + Math.Max(0, (Theme.CardTitleHeight - ImGui.GetFrameHeight()) / 2f)));
+            if (Switch("##minionson", Config.MinionsEnabled))
+            {
+                Config.MinionsEnabled = !Config.MinionsEnabled;
+                plugin.Save();
+                plugin.Individual.Refresh();
+            }
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip(Config.MinionsEnabled ? "On. Click to let minions play their sounds again." : "Off. Click to mute the minions you picked.");
+            ImGui.SetCursorScreenPos(after);
+            if (!open)
+                return;
+
+            Theme.BrandText("Mute the footsteps and action sounds of minions, the little companions that follow players around.", Theme.Muted, right);
+            if (TextButton("See the Minionlist"))
+                OpenList("Minionlist");
+            Divider();
+
+            SubSection("minions.which", "Which minions", () =>
+            {
+                if (ImGui.RadioButton("All minions", Config.MinionsAll) && !Config.MinionsAll)
+                {
+                    Config.MinionsAll = true;
+                    plugin.Save();
+                    plugin.Individual.Refresh();
+                }
+                ImGui.SameLine();
+                if (ImGui.RadioButton("Only the ones I pick", !Config.MinionsAll) && Config.MinionsAll)
+                {
+                    Config.MinionsAll = false;
+                    plugin.Save();
+                    plugin.Individual.Refresh();
+                }
+                ImGui.SameLine(0, S(6));
+                ImGui.Checkbox("Currently blocking", ref minionsBlockingOnly);
+                if (!Config.MinionsAll)
+                    DrawMinionPicker();
+                var own = plugin.Individual.OwnMinionId;
+                ImGui.TextColored(Theme.Muted, own == 0
+                    ? "You have no minion out."
+                    : "Your minion out now" + (Config.MutedMinions.Contains(own) ? " is picked." : " is not picked."));
+            });
+            Divider();
+
+            SubSection("minions.whose", "Whose minions", () =>
+            {
+                CheckRow("My own minion too", Config.MinionMuteOwn, v => Config.MinionMuteOwn = v);
+                CheckRow("Keep party and alliance minions", Config.MinionSkipParty, v => Config.MinionSkipParty = v);
+                CheckRow("Keep friends' minions", Config.MinionSkipFriends, v => Config.MinionSkipFriends = v);
+                CheckRow("Keep Free Company minions", Config.MinionSkipFreeCompany, v => Config.MinionSkipFreeCompany = v);
+            });
+        });
+    }
+
+    // ---------------------------------------------------------------- list tab
+
+    /// <summary>The List tab's open list: Whitelist, Mutelist, Minionlist or Emotelist.</summary>
+    private string listTab = "Mutelist";
+
+    /// <summary>Opens the List tab on one of its lists (used by the links on the other tabs).</summary>
+    private void OpenList(string tab)
+    {
+        listTab = tab;
+        mainTab = "List";
+    }
+
+    private void DrawListTab()
+    {
+        foreach (var tab in new[] { "Whitelist", "Mutelist", "Minionlist", "Emotelist" })
+        {
+            if (Segment(tab, listTab == tab))
+                listTab = tab;
+            ImGui.SameLine(0, S(8));
+        }
+        ImGui.NewLine();
+        ImGuiHelpers.ScaledDummy(2f);
+
+        switch (listTab)
+        {
+            case "Whitelist":
+                showWhiteList = true;
+                DrawPeopleCard(listOnly: true);
+                break;
+            case "Minionlist":
+                DrawMinionListCard();
+                break;
+            case "Emotelist":
+                DrawEmoteListCard();
+                break;
+            default:
+                showWhiteList = false;
+                DrawPeopleCard(listOnly: true);
+                break;
+        }
+    }
+
+    /// <summary>The minions being blocked, with a Remove button for each name.</summary>
+    private void DrawMinionListCard()
+    {
+        var names = Minions();
+        var nameOf = new Dictionary<uint, string>();
+        foreach (var (name, ids) in minionRows)
+            foreach (var id in ids)
+                nameOf[id] = name;
+
+        Theme.Card("minionlist", () =>
+        {
+            var open = Theme.CardHeader(plugin.TitleFont, "Minionlist", Config.CollapsedCards, plugin.Save,
+                $"{Config.MutedMinions.Count} blocked");
+            if (!open)
+                return;
+
+            Theme.Wrapped(Config.MinionsAll
+                ? "Every minion is blocked right now (All minions on the Minions tab). Choose Only the ones I pick there to block just these."
+                : "The minions being blocked. Remove one to let its sounds play again.", Theme.Muted);
+            if (Config.MutedMinions.Count == 0)
+            {
+                Theme.Wrapped("No minions blocked yet. Pick some on the Minions tab, or right-click a minion.", Theme.Muted);
+                return;
+            }
+
+            var rows = Config.MutedMinions
+                .Select(id => (Id: id, Name: nameOf.TryGetValue(id, out var n) ? n : $"Minion {id}"))
+                .OrderBy(r => r.Name)
+                .GroupBy(r => r.Name)
+                .ToList();
+            foreach (var group in rows)
+            {
+                Divider();
+                ImGui.AlignTextToFramePadding();
+                ImGui.TextColored(Theme.Text, group.Key);
+                ImGui.SameLine();
+                if (TextButton("Remove"))
+                {
+                    foreach (var r in group)
+                        Config.MutedMinions.Remove(r.Id);
+                    if (minionRows.TryGetValue(group.Key, out var ids))
+                        foreach (var id in ids)
+                            Config.MutedMinions.Remove(id);
+                    plugin.Save();
+                    plugin.Individual.Refresh();
+                }
+            }
+            if (names.Count == 0)
+                return;
+            Divider();
+            if (Theme.SmallButton("Clear all"))
+            {
+                Config.MutedMinions.Clear();
+                plugin.Save();
+                plugin.Individual.Refresh();
+            }
+        });
+    }
+
+    /// <summary>The emotes muted for everyone, with a Remove button for each.</summary>
+    private void DrawEmoteListCard()
+    {
+        var nameOf = Emotes().GroupBy(e => e.Id).ToDictionary(g => g.Key, g => g.First().Name);
+        Theme.Card("emotelist", () =>
+        {
+            var open = Theme.CardHeader(plugin.TitleFont, "Emotelist", Config.CollapsedCards, plugin.Save,
+                $"{Config.MutedEmotes.Count} muted");
+            if (!open)
+                return;
+
+            Theme.Wrapped("Emotes muted for everyone. Remove one to let it play again.", Theme.Muted);
+            if (Config.MutedEmotes.Count == 0)
+            {
+                Theme.Wrapped("No emotes muted yet. Pick some on the Emotes tab.", Theme.Muted);
+                return;
+            }
+
+            foreach (var id in Config.MutedEmotes.OrderBy(id => nameOf.TryGetValue(id, out var n) ? n : string.Empty))
+            {
+                Divider();
+                ImGui.AlignTextToFramePadding();
+                ImGui.TextColored(Theme.Text, nameOf.TryGetValue(id, out var name) ? name : $"Emote {id}");
+                ImGui.SameLine();
+                if (TextButton("Remove"))
+                {
+                    Config.MutedEmotes.Remove(id);
+                    plugin.Save();
+                    plugin.Individual.Refresh();
+                }
+            }
+            Divider();
+            if (Theme.SmallButton("Clear all"))
+            {
+                Config.MutedEmotes.Clear();
+                plugin.Save();
+                plugin.Individual.Refresh();
+            }
         });
     }
 

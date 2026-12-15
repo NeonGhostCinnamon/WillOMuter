@@ -86,7 +86,19 @@ public sealed class Plugin : IDalamudPlugin
 
     public Plugin()
     {
-        config = PluginInterface.GetPluginConfig() as Configuration ?? new Configuration();
+        // Keep a copy of the settings file each time it loads, so a future update that can't read it
+        // doesn't lose them: the copy is the last one that loaded.
+        var loaded = PluginInterface.GetPluginConfig() as Configuration;
+        if (loaded != null && PluginInterface.ConfigFile.Exists)
+        {
+            try { File.Copy(PluginInterface.ConfigFile.FullName, PluginInterface.ConfigFile.FullName + ".bak", overwrite: true); }
+            catch (Exception ex) { Log.Warning(ex, "Couldn't back up the settings file."); }
+        }
+        else if (loaded == null && PluginInterface.ConfigFile.Exists)
+        {
+            Log.Error("The settings file couldn't be read. Your last good copy is WillOMuter.json.bak.");
+        }
+        config = loaded ?? new Configuration();
 
         // v2: the dark/light switch became a theme choice (Dark, Light or Dalamud).
         if (config.Version < 2)
@@ -152,8 +164,38 @@ public sealed class Plugin : IDalamudPlugin
         {
             HelpMessage = "Open the Will-o-Muter settings.",
         });
+        // /wommlist and /womwlist: put the player you're targeting on the MuteList or WhiteList.
+        // The test build gets its own names, so both can be loaded at once.
+        var suffix = IsTestBuild ? "test" : string.Empty;
+        CommandManager.AddHandler("/wommlist" + suffix, new CommandInfo((_, _) => AddTargetToList(white: false))
+        {
+            HelpMessage = "Add your target to the Will-o-Muter MuteList.",
+        });
+        CommandManager.AddHandler("/womwlist" + suffix, new CommandInfo((_, _) => AddTargetToList(white: true))
+        {
+            HelpMessage = "Add your target to the Will-o-Muter WhiteList.",
+        });
 
         Framework.Update += OnUpdate;
+    }
+
+    /// <summary>Adds the targeted player to the MuteList or the WhiteList, and says so in chat.</summary>
+    private void AddTargetToList(bool white)
+    {
+        if (Targets.Target is not IPlayerCharacter pc)
+        {
+            Chat.PrintError("[Will-o-Muter] Target a player first.");
+            return;
+        }
+
+        var name = pc.Name.TextValue;
+        var worldId = pc.HomeWorld.RowId;
+        var worldName = pc.HomeWorld.ValueNullable?.Name.ExtractText() ?? string.Empty;
+        var listName = white ? "WhiteList" : "MuteList";
+        var added = white ? Individual.AddWhite(name, worldId, worldName) : Individual.Add(name, worldId, worldName);
+        Chat.Print(added
+            ? $"[Will-o-Muter] Added {name} to the {listName}."
+            : $"[Will-o-Muter] {name} is already on the {listName}.");
     }
 
     private void OnUpdate(IFramework framework)
@@ -356,6 +398,8 @@ public sealed class Plugin : IDalamudPlugin
         chatTwoMenu.Dispose();
         Individual.Dispose();
         CommandManager.RemoveHandler(Command);
+        CommandManager.RemoveHandler("/wommlist" + (IsTestBuild ? "test" : string.Empty));
+        CommandManager.RemoveHandler("/womwlist" + (IsTestBuild ? "test" : string.Empty));
         dtr?.Remove();
 
         PluginInterface.UiBuilder.Draw -= windows.Draw;
