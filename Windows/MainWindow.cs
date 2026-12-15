@@ -307,6 +307,17 @@ public sealed class MainWindow : Window
 
     // ---------------------------------------------------------------- minimized bar
 
+    /// <summary>A status pill in the heading font, for the minimized bar.</summary>
+    private void MiniPill(string label, Vector4 color)
+    {
+        using (plugin.TitleFont.Available ? plugin.TitleFont.Push() : null)
+        {
+            ImGui.SetWindowFontScale(0.6f);
+            Theme.Pill(label, color);
+            ImGui.SetWindowFontScale(1f);
+        }
+    }
+
     private void DrawMiniBar()
     {
         var style = ImGui.GetStyle();
@@ -335,7 +346,7 @@ public sealed class MainWindow : Window
             ImGui.SameLine(0, S(10));
             var pillY = start.Y + (d - (ImGui.GetTextLineHeight() + S(2))) / 2f;
             ImGui.SetCursorScreenPos(new Vector2(ImGui.GetCursorScreenPos().X, pillY));
-            Theme.Pill(label, on ? Theme.Pink : new Vector4(0.55f, 0.55f, 0.62f, 1f));
+            MiniPill(label, on ? Theme.Pink : new Vector4(0.55f, 0.55f, 0.62f, 1f));
             if (ImGui.IsItemHovered())
                 ImGui.SetTooltip($"{Plugin.LastCount} players nearby");
 
