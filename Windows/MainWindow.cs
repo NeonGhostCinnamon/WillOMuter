@@ -191,7 +191,8 @@ public sealed class MainWindow : Window
         }
 
         ImGui.SameLine(0, S(8));
-        using var body = ImRaii.Child("##page", new Vector2(0, height), false);
+        // No scrollbar unless it is needed: the mouse wheel still scrolls if a page is taller than the window.
+        using var body = ImRaii.Child("##page", new Vector2(0, height), false, ImGuiWindowFlags.NoScrollbar);
         if (!body.Success)
             return;
 
