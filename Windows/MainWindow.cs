@@ -233,8 +233,15 @@ public sealed class MainWindow : Window
         {
             dl.AddRectFilled(pos, max, ImGui.GetColorU32(Theme.GlassHover), Theme.R(2));
         }
-        dl.AddText(new Vector2(pos.X + S(10), pos.Y + (h - ImGui.GetFontSize()) / 2f),
-            ImGui.GetColorU32(on ? Theme.Text : Theme.Muted), label);
+        // The label uses the pink heading font, like the day headings.
+        using (plugin.TitleFont.Available ? plugin.TitleFont.Push() : null)
+        {
+            ImGui.SetWindowFontScale(0.55f);
+            var lineH = ImGui.GetTextLineHeight();
+            ImGui.SetCursorScreenPos(new Vector2(pos.X + S(10), pos.Y + (h - lineH) / 2f));
+            ImGui.TextColored(Theme.Pink, label);
+            ImGui.SetWindowFontScale(1f);
+        }
         if (hovered)
             ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
         return clicked;
