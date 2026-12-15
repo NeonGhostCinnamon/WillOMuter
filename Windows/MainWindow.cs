@@ -321,6 +321,7 @@ public sealed class MainWindow : Window
         miniButtonHovered = false;
         // The bar sits on the same glass card as the full window.
         Theme.CardRadius = 1.5f;
+        Theme.CardFillOverride = Theme.Background with { W = 0.95f };
         Theme.Card("mini", () =>
         {
             var start = ImGui.GetCursorScreenPos();
@@ -364,6 +365,7 @@ public sealed class MainWindow : Window
             end = ImGui.GetItemRectMax();
         });
         Theme.CardRadius = 3f;
+        Theme.CardFillOverride = null;
         miniSize = new Vector2(end.X - winPos.X, end.Y - winPos.Y) + style.WindowPadding + new Vector2(S(10), S(7));
 
         var gripHovered = ImGui.IsMouseHoveringRect(winPos + ImGui.GetWindowSize() - new Vector2(S(16), S(16)), winPos + ImGui.GetWindowSize());
