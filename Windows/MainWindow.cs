@@ -115,7 +115,7 @@ public sealed class MainWindow : Window
         {
             restoreSize = ImGui.GetWindowSize();
             minimized = true;
-            Flags |= ImGuiWindowFlags.NoResize | ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse;
+            Flags |= ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse;
             SizeConstraints = new WindowSizeConstraints { MinimumSize = new Vector2(1, 1), MaximumSize = new Vector2(float.MaxValue, float.MaxValue) };
             sizeOnce = miniSize / scale;
         }
@@ -133,8 +133,8 @@ public sealed class MainWindow : Window
         if (minimized)
         {
             DrawMiniBar();
-            Size = miniSize / ImGuiHelpers.GlobalScale;
-            SizeCondition = ImGuiCond.Always;
+            // It can be made bigger, but never smaller than its content.
+            SizeConstraints = new WindowSizeConstraints { MinimumSize = miniSize / ImGuiHelpers.GlobalScale, MaximumSize = new Vector2(float.MaxValue, float.MaxValue) };
             return;
         }
 
