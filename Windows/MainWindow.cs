@@ -1504,7 +1504,13 @@ public sealed class MainWindow : Window
             ImGui.TextColored(Theme.Muted, (closed ? FontAwesomeIcon.ChevronRight : FontAwesomeIcon.ChevronDown).ToIconString());
         ImGui.SameLine(0, S(6));
         ImGui.AlignTextToFramePadding();
-        ImGui.TextColored(Theme.AccentText, title);
+        // Sub-headings use the pink heading font, like the card titles.
+        using (plugin.TitleFont.Available ? plugin.TitleFont.Push() : null)
+        {
+            ImGui.SetWindowFontScale(0.55f);
+            ImGui.TextColored(Theme.Pink, title);
+            ImGui.SetWindowFontScale(1f);
+        }
         var end = ImGui.GetItemRectMax();
         var after = ImGui.GetCursorScreenPos();
 
