@@ -16,7 +16,7 @@ I've created these plugins for my own use, but figured I might as well release t
 
 ## Description
 
-Will-o-Muter mutes the ambient sounds when a crowd gathers around you, and can silence specific people, whole races or genders, and emotes you never want to hear.
+Will-o-Muter mutes the ambient sounds when a crowd gathers around you, and can silence specific people, whole races or genders, emotes you never want to hear, and minions.
 
 <details>
 <summary><b>More details and settings</b></summary>
