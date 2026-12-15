@@ -311,39 +311,50 @@ public sealed class MainWindow : Window
     {
         var style = ImGui.GetStyle();
         var d = ImGui.GetFrameHeight();
-        var start = ImGui.GetCursorScreenPos();
         var winPos = ImGui.GetWindowPos();
+        var end = Vector2.Zero;
+        // The bar sits on the same glass card as the full window.
+        Theme.Card("mini", () =>
+        {
+            var start = ImGui.GetCursorScreenPos();
 
-        ImGui.AlignTextToFramePadding();
-        ImGui.TextColored(Theme.Text, "Will-");
-        ImGui.SameLine(0, 0);
-        Theme.DanglingText("o", Theme.BrandPink);
-        ImGui.SameLine(0, 0);
-        ImGui.TextColored(Theme.Text, "-Muter");
+            ImGui.AlignTextToFramePadding();
+            using (plugin.TitleFont.Available ? plugin.TitleFont.Push() : null)
+            {
+                ImGui.SetWindowFontScale(0.6f);
+                ImGui.TextColored(Theme.Text, "Will-");
+                ImGui.SameLine(0, 0);
+                ImGui.TextColored(Theme.BrandPink, "o");
+                ImGui.SameLine(0, 0);
+                ImGui.TextColored(Theme.Text, "-Muter");
+                ImGui.SetWindowFontScale(1f);
+            }
 
-        // status pill
-        var (label, on) = StatusText();
-        ImGui.SameLine(0, S(10));
-        var pillY = start.Y + (d - (ImGui.GetTextLineHeight() + S(2))) / 2f;
-        ImGui.SetCursorScreenPos(new Vector2(ImGui.GetCursorScreenPos().X, pillY));
-        Theme.Pill(label, on ? Theme.Pink : new Vector4(0.55f, 0.55f, 0.62f, 1f));
-        if (ImGui.IsItemHovered())
-            ImGui.SetTooltip($"{Plugin.LastCount} players nearby");
+            // status pill
+            var (label, on) = StatusText();
+            ImGui.SameLine(0, S(10));
+            var pillY = start.Y + (d - (ImGui.GetTextLineHeight() + S(2))) / 2f;
+            ImGui.SetCursorScreenPos(new Vector2(ImGui.GetCursorScreenPos().X, pillY));
+            Theme.Pill(label, on ? Theme.Pink : new Vector4(0.55f, 0.55f, 0.62f, 1f));
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip($"{Plugin.LastCount} players nearby");
 
-        ImGui.SameLine(0, S(10));
-        ImGui.SetCursorScreenPos(new Vector2(ImGui.GetCursorScreenPos().X, start.Y));
-        if (Theme.IconCircle("##expand", FontAwesomeIcon.ChevronDown, Theme.Text, d))
-            SetMinimized(false);
-        if (ImGui.IsItemHovered())
-            ImGui.SetTooltip("Expand");
-        ImGui.SameLine(0, S(4));
-        if (Theme.IconCircle("##close", FontAwesomeIcon.Times, Theme.Text, d))
-            IsOpen = false;
-        if (ImGui.IsItemHovered())
-            ImGui.SetTooltip("Close");
+            ImGui.SameLine(0, S(10));
+            ImGui.SetCursorScreenPos(new Vector2(ImGui.GetCursorScreenPos().X, start.Y));
+            if (Theme.IconCircle("##expand", FontAwesomeIcon.ChevronDown, Theme.Text, d))
+                SetMinimized(false);
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip("Expand");
+            ImGui.SameLine(0, S(4));
+            if (Theme.IconCircle("##close", FontAwesomeIcon.Times, Theme.Text, d))
+                IsOpen = false;
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip("Close");
 
-        var end = ImGui.GetItemRectMax();
-        miniSize = new Vector2(end.X - winPos.X, end.Y - winPos.Y) + style.WindowPadding;
+
+            end = ImGui.GetItemRectMax();
+        });
+        miniSize = new Vector2(end.X - winPos.X, end.Y - winPos.Y) + style.WindowPadding + new Vector2(S(10), S(7));
 
         if (ImGui.IsWindowHovered() && !ImGui.IsAnyItemHovered())
         {
