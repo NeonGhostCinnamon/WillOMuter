@@ -99,6 +99,8 @@ public sealed class Plugin : IDalamudPlugin
             Log.Error("The settings file couldn't be read. Your last good copy is WillOMuter.json.bak.");
         }
         config = loaded ?? new Configuration();
+        Seasons.Settings = config.Seasonal;
+        Seasons.Save = () => PluginInterface.SavePluginConfig(config);
 
         // v2: the dark/light switch became a theme choice (Dark, Light or Dalamud).
         if (config.Version < 2)

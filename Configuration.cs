@@ -7,6 +7,8 @@ namespace WillOMuter;
 [Serializable]
 public class Configuration : IPluginConfiguration
 {
+    public SeasonSettings Seasonal { get; set; } = new();
+
     public int Version { get; set; } = 4;
 
     /// <summary>Everything in Will-o-Muter on or off (crowd, people, races, emotes and the server info bar).</summary>
