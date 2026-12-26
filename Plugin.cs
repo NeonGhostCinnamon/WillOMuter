@@ -155,6 +155,8 @@ public sealed class Plugin : IDalamudPlugin
 
         Individual = new Individual(config, Save, ObjectTable, Chat, ContextMenu, Interop, Log);
         chatTwoMenu = new ChatTwoMenu(PluginInterface, Individual, Log);
+        // So other plugins can add to the lists. The test build answers under its own name.
+        Individual.RegisterIpc(PluginInterface, Id);
         configWindow = new MainWindow(this);
         windows.AddWindow(configWindow);
 
@@ -398,6 +400,7 @@ public sealed class Plugin : IDalamudPlugin
     {
         Framework.Update -= OnUpdate;
         chatTwoMenu.Dispose();
+        Individual.UnregisterIpc();
         Individual.Dispose();
         CommandManager.RemoveHandler(Command);
         CommandManager.RemoveHandler("/wommlist" + (IsTestBuild ? "test" : string.Empty));

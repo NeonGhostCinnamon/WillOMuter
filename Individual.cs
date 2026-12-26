@@ -93,7 +93,7 @@ public class RaceRule
 /// FFXIVClientStructs library that ships with Dalamud, so it's kept up to date with game patches.
 /// Footsteps, skill/animation and crafting sounds go through other functions, intercepted further down.
 /// </summary>
-public sealed unsafe class Individual : IDisposable
+public sealed unsafe partial class Individual : IDisposable
 {
     private delegate nint LoadCharacterSoundDelegate(
         VfxContainer* self, int soundNumber, int unk2, nint gameObject, ulong autoRelease, int weaponDataIndex, int unk6, ulong unk7);
